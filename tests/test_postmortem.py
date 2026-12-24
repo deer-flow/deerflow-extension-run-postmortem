@@ -124,6 +124,15 @@ def test_block_list_messages_keep_the_event_role():
     ]
 
 
+
+@pytest.mark.parametrize("content, text", [(None, "(empty)"), (42, "42"), (True, "True"), (False, "False")])
+@pytest.mark.parametrize("event_type, prefix", [("llm.ai.response", "assistant: "), ("llm.tool.result", "tool ?: "), ("llm.human.input", "user: ")])
+def test_scalar_messages_keep_the_event_role(content, text, event_type, prefix):
+    report = build_postmortem(snapshot(event_count=1), [event(1, event_type, "message", content)])
+    assert report.timeline[0].summary == prefix + text
+
+
+
 def test_markdown_escapes_table_cells_and_lists_the_caveats():
     events = [event(1, "llm.human.input", "message", {"content": "a | b"}), event(2, "run.delivery", "outputs", {"satisfied": False, "presented": 0, "produced_paths": ["x"]})]
     markdown = render_markdown(build_postmortem(snapshot(status="error", event_count=2), events))
@@ -170,10 +179,3 @@ def test_prose_starting_with_error_is_not_a_tool_failure():
 
     assert prose_only.tool_failures == 0
     assert marker_only.tool_failures == 1
-
-
-@pytest.mark.parametrize("content, text", [(None, "(empty)"), (42, "42"), (True, "True"), (False, "False")])
-@pytest.mark.parametrize("event_type, prefix", [("llm.ai.response", "assistant: "), ("llm.tool.result", "tool ?: "), ("llm.human.input", "user: ")])
-def test_scalar_messages_keep_the_event_role(content, text, event_type, prefix):
-    report = build_postmortem(snapshot(event_count=1), [event(1, event_type, "message", content)])
-    assert report.timeline[0].summary == prefix + text
