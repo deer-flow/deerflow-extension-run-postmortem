@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import pytest
 from deerflow_extension_api import CompletedRunEvent, CompletedRunEventPage, CompletedRunSnapshot, EvidenceLimits, ExtensionPrincipal, ExtensionRuntimeDeps, HostCapabilityError
@@ -238,3 +239,15 @@ async def test_an_unscanned_feed_never_reports_an_older_run_as_latest():
 
     assert result == {"run": None, "complete": False, "scanned": 3}
     assert evidence.run_calls == [None, "c2", "c3"]
+
+
+@pytest.mark.parametrize("created_at", [None, 42, [], {}])
+async def test_latest_run_ranks_non_string_creation_dates_last(created_at):
+    malformed = replace(RunStatusView(thread_id="t1", run_id="malformed"), created_at=created_at)
+    evidence = FakeEvidence(
+        runs=(RunStatusView(thread_id="t1", run_id="dated", created_at="2026-12-09T08:00:00Z"), malformed),
+        snapshots={"dated": snapshot(run_id="dated"), "malformed": snapshot(run_id="malformed")},
+    )
+    _, actions = await service_with(evidence)
+    result = await actions_by_name(actions)["latest"]({"thread_id": "t1"}, user("alice"))
+    assert result["run"]["run_id"] == "dated"

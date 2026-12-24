@@ -307,3 +307,36 @@ def test_result_tool_alias_matches_or_breaks_sequence(alias):
     edges = build_postmortem(snapshot(event_count=len(events)), events).tool_transitions
     expected = [("fetch", "validate")] if alias == "fetch" else []
     assert [(edge.from_tool, edge.to_tool) for edge in edges] == [*expected, ("validate", "save")]
+
+
+@pytest.mark.parametrize("caller", ["subagent:research", "middleware:summarization"])
+def test_foreign_reuse_of_pending_lead_id_breaks_sequence(caller):
+    call, result = tool_turn(3, "parse", "a")
+    foreign, _ = tool_turn(4, "lookup", "a", caller=caller)
+    events = [*tool_turn(1, "fetch", "prior"), call, foreign, replace(result, seq=5), *tool_turn(6, "validate", "fresh"), *tool_turn(8, "save", "last")]
+    edges = build_postmortem(snapshot(event_count=len(events)), events).tool_transitions
+    assert [(edge.from_tool, edge.to_tool) for edge in edges] == [("validate", "save")]
+
+
+def test_nested_function_names_match_results_and_keep_transitions():
+    events = [
+        event(1, "llm.ai.response", "message", {"tool_calls": [{"id": "a", "function": {"name": "fetch", "arguments": "{}"}}]}),
+        event(2, "llm.tool.result", "message", {"tool_call_id": "a", "name": "fetch", "status": "success"}),
+        *tool_turn(3, "save", "b"),
+    ]
+    report = build_postmortem(snapshot(event_count=len(events)), events)
+    assert report.timeline[0].summary == "assistant → fetch"
+    assert [(edge.from_tool, edge.to_tool) for edge in report.tool_transitions] == [("fetch", "save")]
+
+
+@pytest.mark.parametrize("function", [None, "invalid", 42])
+def test_malformed_nested_function_name_breaks_sequence(function):
+    events = [
+        *tool_turn(1, "fetch", "a"),
+        event(3, "llm.ai.response", "message", {"tool_calls": [{"id": "b", "function": function}]}),
+        event(4, "llm.tool.result", "message", {"tool_call_id": "b", "status": "success"}),
+        *tool_turn(5, "validate", "c"), *tool_turn(7, "save", "d"),
+    ]
+    report = build_postmortem(snapshot(event_count=len(events)), events)
+    assert report.timeline[2].summary == "assistant → ?"
+    assert [(edge.from_tool, edge.to_tool) for edge in report.tool_transitions] == [("validate", "save")]

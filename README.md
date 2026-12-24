@@ -130,3 +130,5 @@ identify sequences for inspection. A tool success status records the tool
 result, and a later success following an error still requires independent
 verification before treating the sequence as a repair. Counts cover the
 retained evidence read for the run.
+
+Report compatibility: deriving a report from the same retained evidence can now lower tool_failures and remove its anomaly when a result has an explicit success status and an Error: body prefix. This precedence is intentional. Explicit failure flags still take priority, and an Error: body without a status still counts as failure. Tool call names also accept the nested function.name form.

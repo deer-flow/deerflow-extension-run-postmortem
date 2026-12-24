@@ -38,7 +38,7 @@ _UNAVAILABLE_RUN_CODES = {"NOT_FOUND", "NOT_FOUND_OR_FORBIDDEN"}
 def _run_created_at(run: RunStatusView) -> datetime:
     try:
         created_at = datetime.fromisoformat(run.created_at)
-    except ValueError:
+    except (TypeError, ValueError):
         return datetime.min.replace(tzinfo=UTC)
     return created_at if created_at.tzinfo is not None else created_at.replace(tzinfo=UTC)
 

@@ -130,6 +130,11 @@ def _content_text(content: Any) -> str:
     return ""
 
 
+def _tool_call_name(call: dict[str, Any]) -> Any:
+    function = call.get("function")
+    return call.get("name") or (function.get("name") if isinstance(function, dict) else None)
+
+
 def _message_summary(event_type: str, content: Any) -> str:
     if not isinstance(content, (dict, str, list)):
         return _text(content)
@@ -139,7 +144,7 @@ def _message_summary(event_type: str, content: Any) -> str:
             names = []
             for call in tool_calls:
                 if isinstance(call, dict):
-                    name = call.get("name") or call.get("function", {}).get("name")
+                    name = _tool_call_name(call)
                     names.append(str(name or "?"))
             return _text("assistant → " + ", ".join(names))
         return _text("assistant: " + (_content_text(content) or "(empty)"))
@@ -207,7 +212,7 @@ def _tool_transitions(events: list[CompletedRunEvent] | tuple[CompletedRunEvent,
                 previous = None
                 continue
             call = calls[0]
-            name = call.get("name")
+            name = _tool_call_name(call)
             if not isinstance(name, str) or not name:
                 previous = None
                 continue
