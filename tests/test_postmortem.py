@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from deerflow_extension_api import CompletedRunEvent, CompletedRunSnapshot
 
 from deerflow_extension_run_postmortem.postmortem import build_postmortem, render_markdown, to_dict
@@ -101,6 +102,35 @@ def test_payloads_are_bounded_and_truncation_is_reported():
 
     assert len(postmortem.timeline[0].summary) <= 240
     assert postmortem.timeline[0].summary.endswith("…")
+
+
+def test_partial_message_previews_keep_the_event_role():
+    events = [
+        CompletedRunEvent(seq=1, event_type="llm.ai.response", category="message", content_json='"partial assistant payload"', truncated=True),
+        CompletedRunEvent(seq=2, event_type="llm.tool.result", category="message", content_json='"partial tool payload"', truncated=True),
+    ]
+    report = build_postmortem(snapshot(event_count=2), events)
+    assert [entry.summary for entry in report.timeline] == ["assistant: partial assistant payload", "tool ?: partial tool payload"]
+    assert all(entry.truncated for entry in report.timeline)
+
+
+def test_block_list_messages_keep_the_event_role():
+    blocks = [{"type": "text", "text": "hello"}, {"type": "text", "text": "world"}]
+    events = [event(1, "llm.ai.response", "message", blocks), event(2, "llm.tool.result", "message", blocks)]
+    report = build_postmortem(snapshot(event_count=2), events)
+    assert [(entry.summary, entry.truncated) for entry in report.timeline] == [
+        ("assistant: hello world", False),
+        ("tool ?: hello world", False),
+    ]
+
+
+
+@pytest.mark.parametrize("content, text", [(None, "(empty)"), (42, "42"), (True, "True"), (False, "False")])
+@pytest.mark.parametrize("event_type, prefix", [("llm.ai.response", "assistant: "), ("llm.tool.result", "tool ?: "), ("llm.human.input", "user: ")])
+def test_scalar_messages_keep_the_event_role(content, text, event_type, prefix):
+    report = build_postmortem(snapshot(event_count=1), [event(1, event_type, "message", content)])
+    assert report.timeline[0].summary == prefix + text
+
 
 
 def test_markdown_escapes_table_cells_and_lists_the_caveats():

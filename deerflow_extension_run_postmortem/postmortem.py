@@ -129,10 +129,9 @@ def _content_text(content: Any) -> str:
 
 
 def _message_summary(event_type: str, content: Any) -> str:
-    if not isinstance(content, (dict, str, list)):
-        return _text(content)
-    if event_type == "llm.ai.response" and isinstance(content, dict):
-        tool_calls = content.get("tool_calls")
+    body = _content_text(content) if isinstance(content, (dict, str, list)) else _text(content)
+    if event_type == "llm.ai.response":
+        tool_calls = content.get("tool_calls") if isinstance(content, dict) else None
         if isinstance(tool_calls, list) and tool_calls:
             names = []
             for call in tool_calls:
@@ -140,12 +139,11 @@ def _message_summary(event_type: str, content: Any) -> str:
                     name = call.get("name") or call.get("function", {}).get("name")
                     names.append(str(name or "?"))
             return _text("assistant → " + ", ".join(names))
-        return _text("assistant: " + (_content_text(content) or "(empty)"))
-    if event_type == "llm.tool.result" and isinstance(content, dict):
-        name = content.get("name") or content.get("tool")
-        body = _content_text(content)
+        return _text("assistant: " + (body or "(empty)"))
+    if event_type == "llm.tool.result":
+        name = (content.get("name") or content.get("tool")) if isinstance(content, dict) else None
         return _text(f"tool {name or '?'}: {body or '(empty)'}")
-    return _text("user: " + _content_text(content))
+    return _text("user: " + (body or "(empty)"))
 
 
 def _tool_failed(content: Any) -> bool:
